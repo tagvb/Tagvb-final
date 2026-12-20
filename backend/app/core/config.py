@@ -82,7 +82,25 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        configured = [
+            origin.strip().rstrip("/")
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+        production_origin = "https://tagvb-final.vercel.app"
+        if self.APP_ENV.strip().lower() == "production":
+            origins = [
+                origin
+                for origin in configured
+                if not origin.startswith("http://localhost")
+                and not origin.startswith("http://127.0.0.1")
+            ]
+            if production_origin not in origins:
+                origins.append(production_origin)
+            return origins
+
+        local_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+        return list(dict.fromkeys([*configured, *local_origins, production_origin]))
 
     @property
     def is_sqlite(self) -> bool:

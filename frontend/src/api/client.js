@@ -2,8 +2,35 @@ import axios from "axios";
 
 export const TOKEN_STORAGE_KEY = "tagvb_access_token";
 
+function normalizeApiBaseUrl(rawUrl) {
+  const trimmed = (rawUrl || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed.endsWith("/api/v1") ? trimmed : `${trimmed}/api/v1`;
+}
+
+const configuredUrl = (
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  ""
+).trim();
+
+export const API_CONFIG_ERROR =
+  import.meta.env.PROD && !configuredUrl
+    ? "API URL is not configured. Set VITE_API_URL in your deployment environment."
+    : null;
+
+if (API_CONFIG_ERROR) {
+  console.error(`[TAG-VB] ${API_CONFIG_ERROR}`);
+}
+
+export const API_BASE_URL = configuredUrl
+  ? normalizeApiBaseUrl(configuredUrl)
+  : import.meta.env.PROD
+    ? ""
+    : "http://localhost:8000/api/v1";
+
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1",
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
@@ -12,6 +39,9 @@ const apiClient = axios.create({
 
 apiClient.interceptors.request.use(
   (config) => {
+    if (API_CONFIG_ERROR) {
+      return Promise.reject(new Error(API_CONFIG_ERROR));
+    }
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
