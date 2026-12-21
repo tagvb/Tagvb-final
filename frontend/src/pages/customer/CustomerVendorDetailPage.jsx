@@ -7,6 +7,7 @@ import { bookingService } from "../../services/bookingService";
 import { customerService } from "../../services/customerService";
 import { reviewService } from "../../services/reviewService";
 import { formatCurrency, formatDate, formatDateTime, formatPricingUnit } from "../../utils/formatters";
+import { getVendorImageSrc, handleMediaError } from "../../utils/media";
 
 export default function CustomerVendorDetailPage() {
   const { vendorId } = useParams();
@@ -166,7 +167,11 @@ export default function CustomerVendorDetailPage() {
           <div className="gallery-grid">
             {vendor.portfolio_images.map((img) => (
               <div key={img.id} className="gallery-item">
-                <img src={img.image_url} alt={img.title || vendor.business_name} />
+                <img
+                  src={getVendorImageSrc(img.image_url, vendor.category?.name || vendor.primary_category)}
+                  alt={img.title || vendor.business_name}
+                  onError={(e) => handleMediaError(e, vendor.category?.name || vendor.primary_category)}
+                />
                 {(img.title || img.caption) && (
                   <div className="gallery-item-body">
                     {img.title && <strong>{img.title}</strong>}
@@ -405,6 +410,7 @@ export default function CustomerVendorDetailPage() {
                   id="bk-guests"
                   type="number"
                   min={1}
+                  max={5000}
                   className="form-input"
                   value={bookGuests}
                   onChange={(e) => setBookGuests(e.target.value)}

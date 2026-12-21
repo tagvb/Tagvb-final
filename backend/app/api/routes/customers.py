@@ -71,7 +71,7 @@ def get_vendor_categories(
 @router.get("/vendors", response_model=PaginatedResponse[CustomerVendorCardOut])
 def explore_vendors(
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=12, ge=1, le=50),
+    page_size: int = Query(default=12, ge=1, le=100),
     search: str | None = Query(default=None, max_length=150),
     category_id: uuid.UUID | None = Query(default=None),
     category: str | None = Query(default=None, max_length=100),

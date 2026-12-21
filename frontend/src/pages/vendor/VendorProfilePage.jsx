@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/common/St
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { vendorService } from "../../services/vendorService";
+import { getVendorImageSrc, handleMediaError, validateFileMaxSize } from "../../utils/media";
 
 export default function VendorProfilePage() {
   const { refreshProfile } = useAuth();
@@ -149,6 +150,11 @@ export default function VendorProfilePage() {
     e.preventDefault();
     if (!selectedFile) {
       showError("Please choose an image file (JPEG, PNG, or WebP).");
+      return;
+    }
+    const sizeError = validateFileMaxSize(selectedFile);
+    if (sizeError) {
+      showError(sizeError);
       return;
     }
     setUploading(true);
@@ -435,7 +441,7 @@ export default function VendorProfilePage() {
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Portfolio Images ({images.length})</h2>
           <p className="muted-text" style={{ marginTop: 0 }}>
-            Upload JPEG, PNG, or WebP photos (max 5 MB each) to showcase your past events.
+            Upload JPEG, PNG, or WebP photos (max 10 MB each) to showcase your past events.
           </p>
 
           <form onSubmit={handleUploadImage} style={{ marginBottom: "1.5rem" }}>
@@ -449,7 +455,17 @@ export default function VendorProfilePage() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   className="form-input"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0] || null;
+                    const sizeError = validateFileMaxSize(picked);
+                    if (sizeError) {
+                      showError(sizeError);
+                      e.target.value = "";
+                      setSelectedFile(null);
+                      return;
+                    }
+                    setSelectedFile(picked);
+                  }}
                   required
                 />
               </div>
@@ -501,7 +517,11 @@ export default function VendorProfilePage() {
             <div className="gallery-grid">
               {images.map((img) => (
                 <div key={img.id} className="gallery-item">
-                  <img src={img.image_url} alt={img.title || "Portfolio item"} />
+                  <img
+                    src={getVendorImageSrc(img.image_url, form.primary_category)}
+                    alt={img.title || "Portfolio item"}
+                    onError={(e) => handleMediaError(e, form.primary_category)}
+                  />
                   <div className="gallery-item-body">
                     <div className="inline-actions" style={{ justifyContent: "space-between" }}>
                       <strong>{img.title || "Untitled"}</strong>

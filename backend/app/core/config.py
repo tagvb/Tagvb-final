@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     SUPABASE_PORTFOLIO_BUCKET: str = "tagvb-portfolio-images"
     SUPABASE_DOCS_BUCKET: str = "tagvb-verification-docs"
     STORAGE_BACKEND: str = "auto"  # "auto" | "supabase" | "local"
-    MAX_IMAGE_UPLOAD_MB: int = 5
+    MAX_IMAGE_UPLOAD_MB: int = 10
     MAX_DOC_UPLOAD_MB: int = 10
     SIGNED_URL_EXPIRES_SECONDS: int = 900
 

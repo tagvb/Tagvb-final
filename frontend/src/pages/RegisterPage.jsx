@@ -117,7 +117,7 @@ export default function RegisterPage() {
             <li>
               <CheckCircleIcon size={16} />{" "}
               {role === "customer"
-                ? "GA-powered multi-vendor bundle recommendations"
+                ? "Smart multi-vendor bundle recommendations"
                 : "Dedicated portfolio, packages & availability calendar"}
             </li>
             <li>

@@ -360,15 +360,21 @@ export default function CustomerEventDetailPage() {
           )}
         </div>
 
-        {optimizing && (
-          <div className="alert alert-info" role="status">
-            <strong>Running Genetic Algorithm</strong> (population=50, generations=100, crossover=0.8,
-            mutation=0.1)... Evaluating trust scores, pairwise compatibility, budget, capacity, and
-            availability constraints.
+        {optimizing ? (
+          <div className="optimizer-loading-box" role="status" aria-live="polite">
+            <div className="spinner-ring" aria-hidden="true" />
+            <div>
+              <strong style={{ fontSize: "1.02rem", display: "block" }}>
+                Generating Optimized Vendor Bundles...
+              </strong>
+              <p className="muted-text" style={{ margin: "0.3rem 0 0" }}>
+                Running Genetic Algorithm (50 chromosomes &times; 100 generations) across trust
+                scores, pairwise compatibility, budget, capacity, and availability.
+              </p>
+            </div>
+            <div className="progress-indeterminate" aria-hidden="true" />
           </div>
-        )}
-
-        {!activeRun ? (
+        ) : !activeRun ? (
           <EmptyState
             icon={<SparklesIcon size={22} />}
             title="Ready to Generate Optimized Vendor Bundles"

@@ -14,6 +14,7 @@ import {
 } from "../../components/common/StateBlocks";
 import { customerService } from "../../services/customerService";
 import { formatCurrency } from "../../utils/formatters";
+import { getVendorImageSrc, handleMediaError } from "../../utils/media";
 
 const INITIAL_FILTERS = {
   search: "",
@@ -34,14 +35,16 @@ function VendorCard({ vendor }) {
         : `From ${formatCurrency(vendor.min_price)}`
       : "Pricing on request";
 
+  const categoryLabel = vendor.category?.name || vendor.primary_category || "General";
+
   return (
     <article className="card card-interactive vendor-card">
       <div className="vendor-card-media">
-        {vendor.cover_image_url ? (
-          <img src={vendor.cover_image_url} alt={vendor.business_name} />
-        ) : (
-          <span>{vendor.primary_category || "Verified Event Vendor"}</span>
-        )}
+        <img
+          src={getVendorImageSrc(vendor.cover_image_url, categoryLabel)}
+          alt={vendor.business_name}
+          onError={(e) => handleMediaError(e, categoryLabel)}
+        />
         {vendor.trust_score !== null && vendor.trust_score !== undefined && (
           <span className="vendor-trust-pill" title="TAG-VB Multidimensional Trust Score">
             <ShieldCheckIcon size={13} /> Trust {Number(vendor.trust_score).toFixed(2)}
@@ -144,18 +147,47 @@ export default function CustomerExploreVendorsPage() {
     setLoading(true);
     setError("");
     try {
-      const data = await customerService.listVendors({
-        ...appliedFilters,
-        page,
-        page_size: 12,
-      });
-      setResult(data);
+      if (groupByCategory) {
+        const firstPage = await customerService.listVendors({
+          ...appliedFilters,
+          page: 1,
+          page_size: 50,
+        });
+        let allItems = [...(firstPage.items || [])];
+        if ((firstPage.total_pages || 1) > 1) {
+          const rest = await Promise.all(
+            Array.from({ length: firstPage.total_pages - 1 }, (_, i) =>
+              customerService.listVendors({
+                ...appliedFilters,
+                page: i + 2,
+                page_size: 50,
+              })
+            )
+          );
+          for (const p of rest) {
+            allItems = allItems.concat(p.items || []);
+          }
+        }
+        setResult({
+          ...firstPage,
+          items: allItems,
+          page: 1,
+          total_pages: 1,
+        });
+      } else {
+        const data = await customerService.listVendors({
+          ...appliedFilters,
+          page,
+          page_size: 12,
+        });
+        setResult(data);
+      }
     } catch (err) {
       setError(extractApiError(err, "Failed to load vendors."));
     } finally {
       setLoading(false);
     }
-  }, [appliedFilters, page]);
+  }, [appliedFilters, page, groupByCategory]);
 
   useEffect(() => {
     fetchVendors();
@@ -216,7 +248,10 @@ export default function CustomerExploreVendorsPage() {
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={() => setGroupByCategory((prev) => !prev)}
+            onClick={() => {
+              setPage(1);
+              setGroupByCategory((prev) => !prev);
+            }}
           >
             {groupByCategory ? "Flat Grid View" : "Group by Category"}
           </button>

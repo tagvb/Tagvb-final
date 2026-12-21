@@ -107,7 +107,7 @@ export default function CustomerDashboardPage() {
           </div>
           <h1 className="page-title">Welcome back, {user?.full_name}</h1>
           <p className="page-subtitle">
-            Plan your upcoming events, generate GA-optimized vendor bundles, and track bookings.
+            Plan your upcoming events, generate optimized vendor bundles, and track bookings.
           </p>
         </div>
         <div className="inline-actions">
@@ -128,7 +128,7 @@ export default function CustomerDashboardPage() {
         <div className="stat-card">
           <div className="stat-label">Planned Events</div>
           <div className="stat-value">{events.length}</div>
-          <div className="muted-text">Ready for GA optimization</div>
+          <div className="muted-text">Ready for bundle optimization</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Active Bookings</div>
@@ -214,7 +214,7 @@ export default function CustomerDashboardPage() {
           {bookings.length === 0 ? (
             <EmptyState
               title="No Bookings Yet"
-              description="Book a service directly from a vendor page or book a complete GA-optimized bundle."
+              description="Book a service directly from a vendor page or book a complete optimized bundle."
               action={
                 <Link to="/customer/vendors" className="btn btn-secondary btn-sm">
                   Browse Vendors

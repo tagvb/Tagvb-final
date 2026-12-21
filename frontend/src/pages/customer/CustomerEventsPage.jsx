@@ -4,9 +4,23 @@ import { extractApiError } from "../../api/client";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../../components/common/StateBlocks";
 import { useToast } from "../../context/ToastContext";
+import { bookingService } from "../../services/bookingService";
 import { customerService } from "../../services/customerService";
 import { eventService } from "../../services/eventService";
 import { formatCurrency, formatDate } from "../../utils/formatters";
+
+function bookingBadgeClass(status) {
+  switch (status) {
+    case "confirmed":
+    case "completed":
+      return "badge-success";
+    case "rejected":
+    case "cancelled":
+      return "badge-danger";
+    default:
+      return "badge-warning";
+  }
+}
 
 const EMPTY_FORM = {
   event_name: "",
@@ -23,11 +37,13 @@ const EMPTY_FORM = {
   additional_requirements: "",
 };
 
-export default function CustomerEventsPage() {
+export default function CustomerEventsPage({ initialTab = "events" }) {
   const navigate = useNavigate();
   const { showSuccess, showError } = useToast();
 
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [events, setEvents] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -40,18 +56,24 @@ export default function CustomerEventsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [evList, catList] = await Promise.all([
+      const [evList, catList, bkList] = await Promise.all([
         eventService.listEvents(),
         customerService.getCategories(),
+        bookingService.listMyBookings(),
       ]);
       setEvents(evList);
       setCategories(catList);
+      setBookings(bkList);
     } catch (err) {
-      setError(extractApiError(err, "Failed to load events."));
+      setError(extractApiError(err, "Failed to load events and bookings."));
     } finally {
       setLoading(false);
     }
@@ -119,26 +141,112 @@ export default function CustomerEventsPage() {
     }
   };
 
-  if (loading) return <LoadingState message="Loading your events..." />;
+  if (loading) return <LoadingState message="Loading your events and bookings..." />;
   if (error) return <ErrorState message={error} onRetry={loadData} />;
 
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">My Events &amp; Planning</h1>
+          <h1 className="page-title">My Events &amp; Bookings</h1>
           <p className="page-subtitle">
-            Define your event details, budget, guest count, and required vendor categories.
+            Plan your events, compare vendor bundles, and track all individual or bundle bookings.
           </p>
         </div>
+        {activeTab === "events" ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setShowCreate((prev) => !prev)}
+          >
+            {showCreate ? "Close Form" : "+ Plan New Event"}
+          </button>
+        ) : (
+          <Link to="/customer/vendors" className="btn btn-primary">
+            Explore Vendors
+          </Link>
+        )}
+      </div>
+
+      <div className="tab-bar" role="tablist" aria-label="Events and bookings tabs">
         <button
           type="button"
-          className="btn btn-primary"
-          onClick={() => setShowCreate((prev) => !prev)}
+          role="tab"
+          aria-selected={activeTab === "events"}
+          className={`tab-btn ${activeTab === "events" ? "active" : ""}`}
+          onClick={() => setActiveTab("events")}
         >
-          {showCreate ? "Close Form" : "+ Plan New Event"}
+          My Events ({events.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "bookings"}
+          className={`tab-btn ${activeTab === "bookings" ? "active" : ""}`}
+          onClick={() => setActiveTab("bookings")}
+        >
+          My Bookings ({bookings.length})
         </button>
       </div>
+
+      {activeTab === "bookings" ? (
+        bookings.length === 0 ? (
+          <EmptyState
+            title="No Bookings Yet"
+            description="Book an individual service from a vendor page or book a complete optimized bundle from one of your events."
+            action={
+              <Link to="/customer/vendors" className="btn btn-secondary">
+                Explore Vendors
+              </Link>
+            }
+          />
+        ) : (
+          <div style={{ display: "grid", gap: "1rem" }}>
+            {bookings.map((bk) => (
+              <article key={bk.id} className="card">
+                <div className="page-header" style={{ marginBottom: "0.5rem" }}>
+                  <div>
+                    <div className="inline-actions">
+                      <span className="badge badge-role">{bk.booking_type}</span>
+                      <span className={`badge ${bookingBadgeClass(bk.status)}`}>
+                        {bk.status.replace("_", " ")}
+                      </span>
+                    </div>
+                    <h3 style={{ margin: "0.4rem 0 0" }}>
+                      {bk.event_name || `Event on ${formatDate(bk.event_date)}`}
+                    </h3>
+                    <p className="muted-text" style={{ margin: 0 }}>
+                      {formatDate(bk.event_date)} &middot; {bk.event_location} &middot;{" "}
+                      {bk.guest_count} guests
+                    </p>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontSize: "1.15rem", fontWeight: 700 }}>
+                      {formatCurrency(bk.total_amount)}
+                    </div>
+                    <div className="muted-text">
+                      {bk.response_summary?.accepted ?? 0}/{bk.response_summary?.total ?? bk.items.length} accepted
+                    </div>
+                  </div>
+                </div>
+
+                <div className="chip-list" style={{ marginBottom: "0.8rem" }}>
+                  {bk.items.map((item) => (
+                    <span key={item.id} className="chip">
+                      {item.vendor_name}: {item.item_status}
+                    </span>
+                  ))}
+                </div>
+
+                <Link to={`/customer/bookings/${bk.id}`} className="btn btn-primary btn-sm">
+                  View Details &amp; Actions
+                </Link>
+              </article>
+            ))}
+          </div>
+        )
+      ) : (
+        <>
 
       {showCreate && (
         <section className="card">
@@ -370,6 +478,8 @@ export default function CustomerEventsPage() {
             </article>
           ))}
         </div>
+      )}
+        </>
       )}
 
       <ConfirmDialog

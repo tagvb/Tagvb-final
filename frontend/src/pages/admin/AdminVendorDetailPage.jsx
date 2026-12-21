@@ -12,6 +12,7 @@ import {
   openBlobInNewTab,
   verificationBadgeClass,
 } from "../../utils/formatters";
+import { getVendorImageSrc, handleMediaError } from "../../utils/media";
 
 export default function AdminVendorDetailPage() {
   const { vendorUserId } = useParams();
@@ -294,7 +295,11 @@ export default function AdminVendorDetailPage() {
             <div className="gallery-grid">
               {vendor.portfolio_images.map((img) => (
                 <div key={img.id} className="gallery-item">
-                  <img src={img.image_url} alt={img.title || vp.business_name} />
+                  <img
+                    src={getVendorImageSrc(img.image_url, vp.primary_category)}
+                    alt={img.title || vp.business_name}
+                    onError={(e) => handleMediaError(e, vp.primary_category)}
+                  />
                 </div>
               ))}
             </div>

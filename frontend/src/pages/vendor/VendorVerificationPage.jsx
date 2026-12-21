@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { vendorService } from "../../services/vendorService";
 import { formatDateTime, openBlobInNewTab, verificationBadgeClass } from "../../utils/formatters";
+import { validateFileMaxSize } from "../../utils/media";
 
 const DOC_TYPES = [
   { value: "business_license", label: "Business / Trade License" },
@@ -48,6 +49,11 @@ export default function VendorVerificationPage() {
     e.preventDefault();
     if (!file) {
       showError("Please select a PDF, JPEG, or PNG document.");
+      return;
+    }
+    const sizeError = validateFileMaxSize(file);
+    if (sizeError) {
+      showError(sizeError);
       return;
     }
     setUploading(true);
@@ -152,7 +158,17 @@ export default function VendorVerificationPage() {
                 type="file"
                 accept="application/pdf,image/jpeg,image/png"
                 className="form-input"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  const picked = e.target.files?.[0] || null;
+                  const sizeError = validateFileMaxSize(picked);
+                  if (sizeError) {
+                    showError(sizeError);
+                    e.target.value = "";
+                    setFile(null);
+                    return;
+                  }
+                  setFile(picked);
+                }}
                 required
               />
             </div>

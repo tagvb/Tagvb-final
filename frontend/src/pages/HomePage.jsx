@@ -20,8 +20,8 @@ export default function HomePage() {
           <p>
             TAG-VB replaces fragmented vendor searches with a unified event planning workspace.
             Define your budget, guest count, and service categories—our trust engine, pairwise
-            compatibility matrix, and Genetic Algorithm assemble verified vendor bundles ready to
-            book.
+            compatibility matrix, and smart bundle optimizer assemble verified vendor bundles ready
+            to book.
           </p>
           <div className="inline-actions">
             {isAuthenticated && user ? (
@@ -60,7 +60,7 @@ export default function HomePage() {
               <SparklesIcon size={20} />
             </div>
             <div>
-              <strong style={{ display: "block" }}>Genetic Bundle Optimizer</strong>
+              <strong style={{ display: "block" }}>Smart Bundle Optimizer</strong>
               <span className="muted-text">
                 Jointly optimizes trust, service quality, pairwise compatibility, budget, and
                 operational risk across categories.
@@ -91,7 +91,7 @@ export default function HomePage() {
           </h3>
           <p className="muted-text" style={{ margin: 0 }}>
             Explore admin-verified vendors, create events with budget &amp; guest constraints,
-            compare GA-generated bundles side by side, and review completed services.
+            compare optimized bundles side by side, and review completed services.
           </p>
         </article>
 

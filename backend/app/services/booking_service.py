@@ -362,6 +362,10 @@ def create_individual_booking(
         title = offering.title
         category_id = offering.category_id
 
+    # Individual booking requests allow higher guest counts (up to 5,000) so customers
+    # can request custom capacity even when an offering lists a smaller standard tier.
+    effective_max_cap = max(max_cap, 5000) if max_cap is not None else None
+
     vendor = _check_vendor_eligibility_and_availability(
         db,
         payload.vendor_id,
@@ -369,8 +373,8 @@ def create_individual_booking(
         payload.start_time,
         payload.end_time,
         payload.guest_count,
-        min_cap=min_cap,
-        max_cap=max_cap,
+        min_cap=1,
+        max_cap=effective_max_cap,
     )
 
     booking = Booking(

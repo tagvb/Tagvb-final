@@ -3,6 +3,7 @@ import AppLayout from "./components/layout/AppLayout";
 import ProtectedRoute from "./components/routing/ProtectedRoute";
 import PublicOnlyRoute from "./components/routing/PublicOnlyRoute";
 import { AuthProvider } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
 import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
@@ -38,37 +39,38 @@ import VendorVerificationPage from "./pages/vendor/VendorVerificationPage";
 
 export default function App() {
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <AppLayout>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <AppLayout>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-            <Route element={<PublicOnlyRoute />}>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-            </Route>
-
-            {/* Shared Authenticated Notifications */}
-            <Route element={<ProtectedRoute allowedRoles={["customer", "vendor", "admin"]} />}>
-              <Route path="/notifications" element={<NotificationsPage />} />
-            </Route>
-
-            {/* Customer Workspace */}
-            <Route element={<ProtectedRoute allowedRoles={["customer"]} />}>
-              <Route path="/customer" element={<CustomerLayout />}>
-                <Route index element={<Navigate to="dashboard" replace />} />
-                <Route path="dashboard" element={<CustomerDashboardPage />} />
-                <Route path="events" element={<CustomerEventsPage />} />
-                <Route path="events/:eventId" element={<CustomerEventDetailPage />} />
-                <Route path="bookings" element={<CustomerBookingsPage />} />
-                <Route path="bookings/:bookingId" element={<CustomerBookingDetailPage />} />
-                <Route path="vendors" element={<CustomerExploreVendorsPage />} />
-                <Route path="vendors/:vendorId" element={<CustomerVendorDetailPage />} />
-                <Route path="profile" element={<CustomerProfilePage />} />
+              <Route element={<PublicOnlyRoute />}>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
               </Route>
-            </Route>
+
+              {/* Shared Authenticated Notifications */}
+              <Route element={<ProtectedRoute allowedRoles={["customer", "vendor", "admin"]} />}>
+                <Route path="/notifications" element={<NotificationsPage />} />
+              </Route>
+
+              {/* Customer Workspace */}
+              <Route element={<ProtectedRoute allowedRoles={["customer"]} />}>
+                <Route path="/customer" element={<CustomerLayout />}>
+                  <Route index element={<Navigate to="dashboard" replace />} />
+                  <Route path="dashboard" element={<CustomerDashboardPage />} />
+                  <Route path="events" element={<CustomerEventsPage initialTab="events" />} />
+                  <Route path="events/:eventId" element={<CustomerEventDetailPage />} />
+                  <Route path="bookings" element={<CustomerEventsPage initialTab="bookings" />} />
+                  <Route path="bookings/:bookingId" element={<CustomerBookingDetailPage />} />
+                  <Route path="vendors" element={<CustomerExploreVendorsPage />} />
+                  <Route path="vendors/:vendorId" element={<CustomerVendorDetailPage />} />
+                  <Route path="profile" element={<CustomerProfilePage />} />
+                </Route>
+              </Route>
 
             {/* Vendor Workspace */}
             <Route element={<ProtectedRoute allowedRoles={["vendor"]} />}>
@@ -104,5 +106,6 @@ export default function App() {
         </AppLayout>
       </AuthProvider>
     </ToastProvider>
+    </ThemeProvider>
   );
 }

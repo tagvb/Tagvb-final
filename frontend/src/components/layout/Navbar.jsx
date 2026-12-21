@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 import { notificationService } from "../../services/notificationService";
 import { formatDateTime } from "../../utils/formatters";
 import {
@@ -9,14 +10,15 @@ import {
   ChevronDownIcon,
   CloseIcon,
   MenuIcon,
+  MoonIcon,
+  SunIcon,
 } from "../common/Icons";
 
 const ROLE_TOP_LINKS = {
   customer: [
     { to: "/customer/dashboard", label: "Dashboard", end: true },
-    { to: "/customer/events", label: "Events & GA" },
+    { to: "/customer/events", label: "My Events" },
     { to: "/customer/vendors", label: "Explore Vendors" },
-    { to: "/customer/bookings", label: "Bookings" },
   ],
   vendor: [
     { to: "/vendor/dashboard", label: "Dashboard", end: true },
@@ -41,6 +43,7 @@ function getInitials(name) {
 
 export default function Navbar() {
   const { isAuthenticated, user, logout, getRoleDashboardPath } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -152,27 +155,22 @@ export default function Navbar() {
             </span>
             <span className="brand-text-group">
               <span className="brand-title">TAG-VB</span>
-              <span className="brand-tagline">Trust-Aware Vendor Bundling</span>
+              <span className="brand-tagline">Trust-Aware Genetic Vendor Bundling</span>
             </span>
           </Link>
-
-          {isAuthenticated && user && (
-            <nav className="nav-primary-links" aria-label="Primary navigation">
-              {roleLinks.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) => `nav-link-item ${isActive ? "active" : ""}`}
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-          )}
         </div>
 
         <div className="navbar-right" ref={navRightRef}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={toggleTheme}
+          >
+            {isDark ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+          </button>
+
           {isAuthenticated && user ? (
             <>
               {/* Notifications Dropdown */}

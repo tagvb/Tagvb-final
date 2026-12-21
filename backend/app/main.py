@@ -1,3 +1,4 @@
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -9,6 +10,8 @@ from app.core.config import get_settings
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print("""
 ╔══════════════════════════════════════════════╗
 ║                                              ║

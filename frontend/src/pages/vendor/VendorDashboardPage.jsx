@@ -134,7 +134,7 @@ export default function VendorDashboardPage() {
             {trust ? Number(trust.composite_trust_score).toFixed(2) : Number(profile?.trust_score ?? 0.5).toFixed(2)}
           </div>
           <div className="muted-text">
-            {trust?.meets_min_threshold ? "Eligible for GA (>= 0.60)" : "Below 0.60 threshold"}
+            {trust?.meets_min_threshold ? "Eligible for recommendations (>= 0.60)" : "Below 0.60 threshold"}
           </div>
         </div>
         <div className="stat-card">
