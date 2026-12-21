@@ -108,17 +108,36 @@ def list_categories_with_vendor_counts(db: Session) -> list[VendorCategoryOut]:
         .all()
     )
 
-    counts_rows = db.execute(
-        select(VendorProfile.category_id, func.count(VendorProfile.id))
-        .join(User, User.id == VendorProfile.user_id)
-        .where(
-            VendorProfile.verification_status == VendorVerificationStatus.APPROVED,
-            User.account_status == AccountStatus.ACTIVE,
-            VendorProfile.category_id.is_not(None),
+    approved_vendors = (
+        db.execute(
+            select(VendorProfile)
+            .join(User, User.id == VendorProfile.user_id)
+            .options(
+                selectinload(VendorProfile.services),
+                selectinload(VendorProfile.packages),
+            )
+            .where(
+                VendorProfile.verification_status == VendorVerificationStatus.APPROVED,
+                User.account_status == AccountStatus.ACTIVE,
+            )
         )
-        .group_by(VendorProfile.category_id)
-    ).all()
-    counts_by_cat = {row[0]: row[1] for row in counts_rows}
+        .scalars()
+        .all()
+    )
+
+    counts_by_cat: dict[uuid.UUID, int] = {}
+    for vendor in approved_vendors:
+        cat_ids: set[uuid.UUID] = set()
+        if vendor.category_id is not None:
+            cat_ids.add(vendor.category_id)
+        for svc in vendor.services:
+            if svc.is_active and svc.category_id is not None:
+                cat_ids.add(svc.category_id)
+        for pkg in vendor.packages:
+            if pkg.is_active and pkg.category_id is not None:
+                cat_ids.add(pkg.category_id)
+        for cid in cat_ids:
+            counts_by_cat[cid] = counts_by_cat.get(cid, 0) + 1
 
     return [
         VendorCategoryOut(

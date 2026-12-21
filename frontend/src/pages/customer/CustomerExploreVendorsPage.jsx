@@ -147,6 +147,11 @@ export default function CustomerExploreVendorsPage() {
     setLoading(true);
     setError("");
     try {
+      customerService
+        .getCategories()
+        .then(setCategories)
+        .catch(() => {});
+
       if (groupByCategory) {
         const firstPage = await customerService.listVendors({
           ...appliedFilters,
@@ -277,7 +282,8 @@ export default function CustomerExploreVendorsPage() {
             className={`category-pill ${appliedFilters.category_id === cat.id ? "active" : ""}`}
             onClick={() => handleCategorySelect(cat.id)}
           >
-            {cat.name} ({cat.vendor_count})
+            {cat.name} (
+            {appliedFilters.category_id === cat.id ? result.total : cat.vendor_count})
           </button>
         ))}
       </div>
