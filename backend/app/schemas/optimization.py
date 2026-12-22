@@ -16,6 +16,11 @@ class OptimizationRunRequest(BaseModel):
     min_trust_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     random_seed: int | None = None
     force_rerun: bool = False
+    use_optimizations: bool = True
+    early_stopping: bool = False
+    early_stop_min_gen: int = Field(default=30, ge=10, le=200)
+    early_stop_patience: int = Field(default=20, ge=5, le=100)
+    early_stop_min_delta: float = Field(default=1e-4, ge=0.0, le=0.1)
 
 
 class OptimizationBundleItemOut(BaseModel):
@@ -69,5 +74,6 @@ class OptimizationRunOut(BaseModel):
     feasible_bundles_found: int
     convergence_history: list[dict[str, Any]] = Field(default_factory=list)
     diagnostic_message: str | None = None
+    performance_metrics: dict[str, Any] | None = None
     bundles: list[OptimizationBundleOut] = Field(default_factory=list)
     created_at: datetime

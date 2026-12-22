@@ -35,6 +35,7 @@ export default function CustomerEventDetailPage() {
 
   // Optimization & Booking state
   const [optimizing, setOptimizing] = useState(false);
+  const [optimizingMode, setOptimizingMode] = useState("baseline");
   const [bookingBundleId, setBookingBundleId] = useState(null);
 
   const loadAll = useCallback(async () => {
@@ -105,15 +106,20 @@ export default function CustomerEventDetailPage() {
     }
   };
 
-  const handleOptimize = async () => {
+  const handleOptimize = async (fastMode = false) => {
     setOptimizing(true);
+    setOptimizingMode(fastMode ? "fast" : "baseline");
     try {
-      const run = await eventService.optimizeEvent(eventId, { force_rerun: true });
+      const run = await eventService.optimizeEvent(eventId, {
+        force_rerun: true,
+        use_optimizations: fastMode,
+        early_stopping: fastMode,
+      });
       setRuns((prev) => [run, ...prev]);
       setSelectedRunId(run.id);
       if (run.status === "completed") {
         showSuccess(
-          `Optimization complete in ${run.execution_time_ms} ms — ${run.feasible_bundles_found} bundle(s) found.`
+          `${fastMode ? "Fast GA" : "Baseline GA"} complete in ${run.execution_time_ms} ms — ${run.feasible_bundles_found} bundle(s) found.`
         );
       } else {
         showError(run.diagnostic_message || "No feasible bundle found.");
@@ -165,12 +171,25 @@ export default function CustomerEventDetailPage() {
           </button>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-secondary"
             disabled={optimizing}
-            onClick={handleOptimize}
+            onClick={() => handleOptimize(false)}
           >
             <SparklesIcon size={16} />
-            {optimizing ? "Running Genetic Algorithm..." : "Generate Optimized Bundles"}
+            {optimizing && optimizingMode === "baseline"
+              ? "Running Baseline GA..."
+              : "Generate Recommendations (Baseline GA)"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={optimizing}
+            onClick={() => handleOptimize(true)}
+          >
+            <SparklesIcon size={16} />
+            {optimizing && optimizingMode === "fast"
+              ? "Running Fast GA..."
+              : "Fast Optimized GA"}
           </button>
         </div>
       </div>
@@ -365,11 +384,14 @@ export default function CustomerEventDetailPage() {
             <div className="spinner-ring" aria-hidden="true" />
             <div>
               <strong style={{ fontSize: "1.02rem", display: "block" }}>
-                Generating Optimized Vendor Bundles...
+                {optimizingMode === "fast"
+                  ? "Generating Bundles (Fast Optimized GA)..."
+                  : "Generating Optimized Vendor Bundles (Baseline GA)..."}
               </strong>
               <p className="muted-text" style={{ margin: "0.3rem 0 0" }}>
-                Running Genetic Algorithm (50 chromosomes &times; 100 generations) across trust
-                scores, pairwise compatibility, budget, capacity, and availability.
+                {optimizingMode === "fast"
+                  ? "Using preloaded trust & compatibility data, fitness memoization, and convergence early-stopping (pop=50, max_gen=100)."
+                  : "Running Genetic Algorithm (50 chromosomes × 100 generations) across trust scores, pairwise compatibility, budget, capacity, and availability."}
               </p>
             </div>
             <div className="progress-indeterminate" aria-hidden="true" />
@@ -380,14 +402,24 @@ export default function CustomerEventDetailPage() {
             title="Ready to Generate Optimized Vendor Bundles"
             description="Run the TAG-VB Genetic Algorithm to discover and compare feasible, verified vendor combinations tailored to your event budget and guest count."
             action={
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={optimizing}
-                onClick={handleOptimize}
-              >
-                <SparklesIcon size={16} /> Generate Recommendations
-              </button>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={optimizing}
+                  onClick={() => handleOptimize(false)}
+                >
+                  <SparklesIcon size={16} /> Baseline GA
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={optimizing}
+                  onClick={() => handleOptimize(true)}
+                >
+                  <SparklesIcon size={16} /> Fast Optimized GA
+                </button>
+              </div>
             }
           />
         ) : (

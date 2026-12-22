@@ -181,10 +181,13 @@ def _build_candidates_by_category(
     db: Session,
     event: Event,
     min_trust_threshold: float,
+    *,
+    use_cached_trust: bool = True,
 ) -> tuple[dict[uuid.UUID, list[CandidateOffering]], int, int, list[str]]:
     """Load eligible vendors, apply trust threshold & hard filters, and group by category."""
     diagnostics: list[str] = []
     req_cat_ids = [req.category_id for req in event.requirements]
+    req_cat_set = set(req_cat_ids)
     req_cat_names = {
         req.category_id: (req.category.name if req.category else str(req.category_id))
         for req in event.requirements
@@ -220,11 +223,32 @@ def _build_candidates_by_category(
     candidates_by_cat: dict[uuid.UUID, list[CandidateOffering]] = {cid: [] for cid in req_cat_ids}
 
     for vendor in vendors:
-        # Ensure trust metric is calculated & persisted using real records
-        trust_out = calculate_and_persist_vendor_trust(
-            db, vendor.id, min_threshold=min_trust_threshold
-        )
-        t_score = float(trust_out.composite_trust_score)
+        # Skip vendors with no active offerings in any requested category when pre-filtering
+        if use_cached_trust:
+            has_relevant_offering = any(
+                (s.is_active and s.category_id in req_cat_set) for s in vendor.services
+            ) or any(
+                (p.is_active and p.category_id in req_cat_set) for p in vendor.packages
+            )
+            if not has_relevant_offering:
+                continue
+
+        # Reuse persisted trust_metric when available instead of re-querying DB per vendor
+        existing_tm = vendor.trust_metric if use_cached_trust else None
+        if existing_tm is not None:
+            t_score = float(existing_tm.composite_trust_score)
+            q_score = float(existing_tm.service_quality_score)
+            r_score = float(existing_tm.reliability_score)
+            comp_ratio = float(existing_tm.data_completeness_ratio)
+        else:
+            trust_out = calculate_and_persist_vendor_trust(
+                db, vendor.id, min_threshold=min_trust_threshold
+            )
+            t_score = float(trust_out.composite_trust_score)
+            q_score = float(trust_out.service_quality_score)
+            r_score = float(trust_out.reliability_score)
+            comp_ratio = float(trust_out.data_completeness_ratio)
+
         if t_score < min_trust_threshold:
             filtered_out_trust += 1
             continue
@@ -232,10 +256,6 @@ def _build_candidates_by_category(
         is_avail, _ = _is_vendor_available_on_event(vendor, event)
         if not is_avail:
             continue
-
-        q_score = float(trust_out.service_quality_score)
-        r_score = float(trust_out.reliability_score)
-        comp_ratio = float(trust_out.data_completeness_ratio)
 
         for svc in vendor.services:
             if not svc.is_active or svc.category_id not in candidates_by_cat:
@@ -478,6 +498,12 @@ def run_genetic_algorithm(
     min_trust_threshold: float = 0.60,
     weights: FitnessWeights | None = None,
     random_seed: int | None = None,
+    enable_fitness_cache: bool = True,
+    early_stopping: bool = False,
+    early_stop_min_gen: int = 30,
+    early_stop_patience: int = 20,
+    early_stop_min_delta: float = 1e-4,
+    metrics_out: dict[str, Any] | None = None,
 ) -> tuple[list[EvaluatedChromosome], list[dict[str, Any]]]:
     """Pure, reusable Genetic Algorithm loop returning ranked UNIQUE feasible bundles."""
     w = weights or FitnessWeights.from_settings()
@@ -486,6 +512,18 @@ def run_genetic_algorithm(
 
     # Check every category has at least one candidate
     if not ordered_cat_ids or any(not candidates_by_cat.get(cid) for cid in ordered_cat_ids):
+        if metrics_out is not None:
+            metrics_out.update(
+                {
+                    "generations_completed": 0,
+                    "total_fitness_requests": 0,
+                    "actual_fitness_computations": 0,
+                    "cache_hits": 0,
+                    "cache_hit_rate": 0.0,
+                    "best_fitness": None,
+                    "early_stopped": False,
+                }
+            )
         return [], []
 
     # Generate initial population (guaranteed category coverage)
@@ -503,12 +541,42 @@ def run_genetic_algorithm(
 
     best_valid_archive: dict[tuple[uuid.UUID, ...], EvaluatedChromosome] = {}
     convergence_history: list[dict[str, Any]] = []
+    fitness_cache: dict[tuple[uuid.UUID, ...], EvaluatedChromosome] = {}
+    total_fitness_requests = 0
+    actual_fitness_computations = 0
+    cache_hits = 0
+
+    best_tracked_fitness: float | None = None
+    no_improve_streak = 0
+    generations_completed = 0
+    early_stopped = False
 
     for gen in range(1, generations + 1):
-        evaluated = [
-            evaluate_chromosome(g, event, ordered_cat_ids, compat_matrix, w, min_trust_threshold)
-            for g in population
-        ]
+        generations_completed = gen
+        evaluated: list[EvaluatedChromosome] = []
+        for g in population:
+            total_fitness_requests += 1
+            if enable_fitness_cache:
+                key = _chromosome_key(g)
+                cached = fitness_cache.get(key)
+                if cached is not None:
+                    cache_hits += 1
+                    evaluated.append(cached)
+                    continue
+                actual_fitness_computations += 1
+                ev_res = evaluate_chromosome(
+                    g, event, ordered_cat_ids, compat_matrix, w, min_trust_threshold
+                )
+                fitness_cache[key] = ev_res
+                evaluated.append(ev_res)
+            else:
+                actual_fitness_computations += 1
+                evaluated.append(
+                    evaluate_chromosome(
+                        g, event, ordered_cat_ids, compat_matrix, w, min_trust_threshold
+                    )
+                )
+
         evaluated.sort(key=lambda c: (c.is_valid, c.fitness), reverse=True)
 
         for cand in evaluated:
@@ -519,7 +587,26 @@ def run_genetic_algorithm(
 
         best_gen = evaluated[0]
         avg_fit = sum(c.fitness for c in evaluated) / len(evaluated)
-        if gen == 1 or gen % 10 == 0 or gen == generations:
+
+        # Track convergence for optional early stopping
+        current_best = (
+            max(c.fitness for c in best_valid_archive.values())
+            if best_valid_archive
+            else best_gen.fitness
+        )
+        if best_tracked_fitness is None or (current_best - best_tracked_fitness) > early_stop_min_delta:
+            best_tracked_fitness = current_best
+            no_improve_streak = 0
+        else:
+            no_improve_streak += 1
+
+        will_early_stop = (
+            early_stopping
+            and gen >= early_stop_min_gen
+            and no_improve_streak >= early_stop_patience
+        )
+
+        if gen == 1 or gen % 10 == 0 or gen == generations or will_early_stop:
             convergence_history.append(
                 {
                     "generation": gen,
@@ -529,6 +616,10 @@ def run_genetic_algorithm(
                     "feasible_archive_size": len(best_valid_archive),
                 }
             )
+
+        if will_early_stop:
+            early_stopped = True
+            break
 
         # Elitism
         next_pop: list[tuple[CandidateOffering, ...]] = [
@@ -552,11 +643,38 @@ def run_genetic_algorithm(
     ranked_valid = sorted(
         best_valid_archive.values(), key=lambda c: c.fitness, reverse=True
     )[:top_k]
+
+    if metrics_out is not None:
+        metrics_out.update(
+            {
+                "generations_completed": generations_completed,
+                "total_fitness_requests": total_fitness_requests,
+                "actual_fitness_computations": actual_fitness_computations,
+                "cache_hits": cache_hits,
+                "cache_hit_rate": round(
+                    (cache_hits / total_fitness_requests) if total_fitness_requests else 0.0,
+                    4,
+                ),
+                "best_fitness": round(ranked_valid[0].fitness, 4) if ranked_valid else None,
+                "early_stopped": early_stopped,
+                "fitness_cache_enabled": enable_fitness_cache,
+                "early_stopping_enabled": early_stopping,
+            }
+        )
+
     return ranked_valid, convergence_history
 
 
 def _compute_request_fingerprint(
-    event: Event, pop: int, gens: int, cx: float, mut: float, min_trust: float, seed: int | None
+    event: Event,
+    pop: int,
+    gens: int,
+    cx: float,
+    mut: float,
+    min_trust: float,
+    seed: int | None,
+    use_optimizations: bool = True,
+    early_stopping: bool = False,
 ) -> str:
     payload = {
         "event_id": str(event.id),
@@ -570,11 +688,16 @@ def _compute_request_fingerprint(
         "mut": mut,
         "min_trust": min_trust,
         "seed": seed,
+        "use_optimizations": use_optimizations,
+        "early_stopping": early_stopping,
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def serialize_optimization_run(run: OptimizationRun) -> OptimizationRunOut:
+def serialize_optimization_run(
+    run: OptimizationRun,
+    performance_metrics: dict[str, Any] | None = None,
+) -> OptimizationRunOut:
     bundles_out: list[OptimizationBundleOut] = []
     for b in sorted(run.bundles, key=lambda x: x.rank):
         items_out = [
@@ -636,6 +759,7 @@ def serialize_optimization_run(run: OptimizationRun) -> OptimizationRunOut:
         feasible_bundles_found=run.feasible_bundles_found,
         convergence_history=list(run.convergence_history or []),
         diagnostic_message=run.diagnostic_message,
+        performance_metrics=performance_metrics,
         bundles=bundles_out,
         created_at=run.created_at,
     )
@@ -662,7 +786,15 @@ def execute_and_persist_optimization(
     weights = FitnessWeights.from_settings(settings)
 
     fingerprint = _compute_request_fingerprint(
-        event, pop_size, generations, crossover_prob, mutation_prob, min_trust, req.random_seed
+        event,
+        pop_size,
+        generations,
+        crossover_prob,
+        mutation_prob,
+        min_trust,
+        req.random_seed,
+        use_optimizations=req.use_optimizations,
+        early_stopping=req.early_stopping,
     )
 
     if not req.force_rerun and req.random_seed is not None:
@@ -694,7 +826,9 @@ def execute_and_persist_optimization(
     ordered_cat_ids = [r.category_id for r in event.requirements]
 
     candidates_by_cat, eligible_count, filtered_out_trust, diagnostics = (
-        _build_candidates_by_category(db, event, min_trust)
+        _build_candidates_by_category(
+            db, event, min_trust, use_cached_trust=req.use_optimizations
+        )
     )
 
     # Deduplicate eligible vendor objects for compatibility matrix
@@ -715,6 +849,7 @@ def execute_and_persist_optimization(
 
     ranked_bundles: list[EvaluatedChromosome] = []
     convergence_history: list[dict[str, Any]] = []
+    perf_metrics: dict[str, Any] = {}
 
     if diagnostics:
         status_enum = OptimizationStatus.NO_FEASIBLE_BUNDLE
@@ -734,6 +869,12 @@ def execute_and_persist_optimization(
             min_trust_threshold=min_trust,
             weights=weights,
             random_seed=req.random_seed,
+            enable_fitness_cache=req.use_optimizations,
+            early_stopping=req.early_stopping,
+            early_stop_min_gen=req.early_stop_min_gen,
+            early_stop_patience=req.early_stop_patience,
+            early_stop_min_delta=req.early_stop_min_delta,
+            metrics_out=perf_metrics,
         )
         if ranked_bundles:
             status_enum = OptimizationStatus.COMPLETED
@@ -825,10 +966,14 @@ def execute_and_persist_optimization(
             )
 
     db.commit()
-    return get_optimization_run(db, run.id)
+    return get_optimization_run(db, run.id, performance_metrics=perf_metrics or None)
 
 
-def get_optimization_run(db: Session, run_id: uuid.UUID) -> OptimizationRunOut:
+def get_optimization_run(
+    db: Session,
+    run_id: uuid.UUID,
+    performance_metrics: dict[str, Any] | None = None,
+) -> OptimizationRunOut:
     run = (
         db.execute(
             select(OptimizationRun)
@@ -846,7 +991,7 @@ def get_optimization_run(db: Session, run_id: uuid.UUID) -> OptimizationRunOut:
         .unique()
         .one()
     )
-    return serialize_optimization_run(run)
+    return serialize_optimization_run(run, performance_metrics=performance_metrics)
 
 
 def list_event_optimization_runs(db: Session, event_id: uuid.UUID) -> list[OptimizationRunOut]:

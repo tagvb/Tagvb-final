@@ -366,3 +366,133 @@ def test_ga_realistic_pool_performance_and_convergence(client: TestClient, db_se
         f"top_fitness={run2['bundles'][0]['fitness_score']}, "
         f"cost={run2['bundles'][0]['total_cost']}"
     )
+
+
+def test_ga_optimizations_cache_consistency_and_early_stopping(
+    client: TestClient, db_session: Session
+):
+    """Verify fitness cache matches uncached GA identically, instruments metrics, and enforces constraints."""
+    admin_token = _create_admin_token(client, db_session)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    cust_headers = _register_customer_headers(client, "opt_bench@example.com")
+    cats = _get_categories(client, admin_token)
+    ev_date = date.today() + timedelta(days=60)
+
+    cat_specs = [
+        ("Catering", cats["catering"], 40000),
+        ("Decoration", cats["decoration"], 30000),
+        ("Photography", cats["photography"], 25000),
+        ("Venue", cats["venue"], 50000),
+    ]
+    for cat_name, cat_id, base_price in cat_specs:
+        for idx in range(5):
+            _create_vendor(
+                client,
+                admin_headers,
+                email=f"opt_{cat_name.lower()}_{idx}@example.com",
+                business_name=f"{cat_name} Opt {idx + 1}",
+                cat_name=cat_name,
+                cat_id=cat_id,
+                price=str(base_price + idx * 6000),
+                ev_date=ev_date,
+                city="Coimbatore",
+            )
+
+    ev = client.post(
+        "/api/v1/events",
+        headers=cust_headers,
+        json={
+            "event_name": "GA Optimization Mode Comparison",
+            "event_date": ev_date.isoformat(),
+            "location": "Coimbatore",
+            "city": "Coimbatore",
+            "state": "Tamil Nadu",
+            "guest_count": 150,
+            "total_budget": "200000.00",
+            "required_categories": [{"category_id": cid} for _, cid, _ in cat_specs],
+        },
+    ).json()
+
+    # 1. Baseline mode (no fitness cache, no early stopping, fresh trust calc)
+    baseline = client.post(
+        f"/api/v1/events/{ev['id']}/optimize",
+        headers=cust_headers,
+        json={
+            "population_size": 50,
+            "generations": 100,
+            "random_seed": 42,
+            "force_rerun": True,
+            "use_optimizations": False,
+            "early_stopping": False,
+        },
+    ).json()
+
+    # 2. Cached mode (fitness cache + preloaded trust, no early stopping)
+    cached = client.post(
+        f"/api/v1/events/{ev['id']}/optimize",
+        headers=cust_headers,
+        json={
+            "population_size": 50,
+            "generations": 100,
+            "random_seed": 42,
+            "force_rerun": True,
+            "use_optimizations": True,
+            "early_stopping": False,
+        },
+    ).json()
+
+    assert baseline["status"] == "completed"
+    assert cached["status"] == "completed"
+    assert [b["fitness_score"] for b in baseline["bundles"]] == [
+        b["fitness_score"] for b in cached["bundles"]
+    ]
+    assert [b["total_cost"] for b in baseline["bundles"]] == [
+        b["total_cost"] for b in cached["bundles"]
+    ]
+    assert baseline["convergence_history"] == cached["convergence_history"]
+
+    base_pm = baseline["performance_metrics"]
+    cached_pm = cached["performance_metrics"]
+    assert base_pm["fitness_cache_enabled"] is False
+    assert base_pm["cache_hits"] == 0
+    assert base_pm["generations_completed"] == 100
+    assert cached_pm["fitness_cache_enabled"] is True
+    assert cached_pm["cache_hits"] > 0
+    assert (
+        cached_pm["total_fitness_requests"]
+        == cached_pm["actual_fitness_computations"] + cached_pm["cache_hits"]
+    )
+
+    # 3. Fast mode with early stopping (force_rerun=False should NOT collide with cached/baseline fingerprint)
+    fast = client.post(
+        f"/api/v1/events/{ev['id']}/optimize",
+        headers=cust_headers,
+        json={
+            "population_size": 50,
+            "generations": 100,
+            "random_seed": 42,
+            "force_rerun": False,
+            "use_optimizations": True,
+            "early_stopping": True,
+            "early_stop_min_gen": 30,
+            "early_stop_patience": 20,
+        },
+    ).json()
+
+    assert fast["id"] != cached["id"]
+    assert fast["id"] != baseline["id"]
+    assert fast["status"] == "completed"
+    fast_pm = fast["performance_metrics"]
+    assert fast_pm["early_stopping_enabled"] is True
+    assert fast_pm["generations_completed"] <= 100
+    if fast_pm["early_stopped"]:
+        assert fast_pm["generations_completed"] < 100
+
+    # Verify hard constraints on all returned bundles
+    for bundle in fast["bundles"]:
+        assert bundle["is_valid"] is True
+        assert Decimal(str(bundle["total_cost"])) <= Decimal("200000.00")
+        assert float(bundle["trust_score"]) >= 0.60
+        vendor_ids = [item["vendor_id"] for item in bundle["items"]]
+        assert len(vendor_ids) == len(set(vendor_ids))
+
