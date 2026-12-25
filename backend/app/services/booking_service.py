@@ -28,6 +28,7 @@ from app.schemas.booking import (
     BookingItemOut,
     BookingOut,
     BundleBookingCreateRequest,
+    BundlePeerItemOut,
     IndividualBookingCreateRequest,
 )
 from app.services import notification_service
@@ -235,6 +236,22 @@ def serialize_booking_item(item: BookingItem, booking: Booking | None = None) ->
         if b and b.customer_profile and b.customer_profile.user
         else None
     )
+    bundle_items_out: list[BundlePeerItemOut] = []
+    if b and b.booking_type == BookingType.BUNDLE and b.items:
+        bundle_items_out = [
+            BundlePeerItemOut(
+                id=peer.id,
+                vendor_id=peer.vendor_id,
+                vendor_name=peer.vendor.business_name if peer.vendor else "",
+                category_name=peer.category.name if peer.category else "",
+                offering_type=peer.offering_type,
+                offering_title=peer.offering_title,
+                agreed_price=peer.agreed_price,
+                item_status=peer.item_status,
+                is_current_vendor=(peer.id == item.id),
+            )
+            for peer in b.items
+        ]
     return BookingItemOut(
         id=item.id,
         booking_id=item.booking_id,
@@ -259,6 +276,10 @@ def serialize_booking_item(item: BookingItem, booking: Booking | None = None) ->
         customer_name=cust_name,
         event_location=b.event_location if b else None,
         guest_count=b.guest_count if b else None,
+        booking_type=b.booking_type if b else None,
+        event_name=b.event.event_name if b and b.event else None,
+        bundle_total_amount=b.total_amount if b and b.booking_type == BookingType.BUNDLE else None,
+        bundle_items=bundle_items_out,
     )
 
 
@@ -679,6 +700,13 @@ def list_vendor_booking_items(db: Session, current_user: User) -> list[BookingIt
                 joinedload(BookingItem.booking)
                 .joinedload(Booking.customer_profile)
                 .joinedload(CustomerProfile.user),
+                joinedload(BookingItem.booking).joinedload(Booking.event),
+                joinedload(BookingItem.booking)
+                .selectinload(Booking.items)
+                .joinedload(BookingItem.vendor),
+                joinedload(BookingItem.booking)
+                .selectinload(Booking.items)
+                .joinedload(BookingItem.category),
                 joinedload(BookingItem.vendor),
                 joinedload(BookingItem.category),
                 joinedload(BookingItem.review),
@@ -687,8 +715,24 @@ def list_vendor_booking_items(db: Session, current_user: User) -> list[BookingIt
             .order_by(BookingItem.created_at.desc())
         )
         .scalars()
+        .unique()
         .all()
     )
+
+    # Prioritize pending bundle/package bookings at the top for vendor action
+    def _sort_key(item: BookingItem) -> tuple[int, int]:
+        is_pending = 0 if item.item_status == BookingItemStatus.PENDING else 1
+        is_bundle_or_pkg = (
+            0
+            if (
+                (item.booking and item.booking.booking_type == BookingType.BUNDLE)
+                or item.offering_type == "package"
+            )
+            else 1
+        )
+        return (is_pending, is_bundle_or_pkg)
+
+    rows.sort(key=_sort_key)
     return [serialize_booking_item(item) for item in rows]
 
 

@@ -17,6 +17,7 @@ const ADMIN_NAV = [
   { to: "/admin/customers", label: "Customer Management", icon: <UsersIcon size={18} /> },
   { to: "/admin/trust-scores", label: "Trust Scores", icon: <ShieldCheckIcon size={18} /> },
   { to: "/admin/reviews", label: "Review Moderation", icon: <StarOutlineIcon size={18} /> },
+  { to: "/admin/blockchain", label: "Audit Ledger", icon: <ShieldCheckIcon size={18} /> },
   { to: "/admin/profile", label: "Admin Profile", icon: <UserIcon size={18} /> },
 ];
 

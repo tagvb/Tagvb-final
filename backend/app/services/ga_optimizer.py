@@ -57,7 +57,9 @@ from app.schemas.optimization import (
     OptimizationRunOut,
     OptimizationRunRequest,
 )
+from app.services import blockchain_service
 from app.services.compatibility_engine import build_compatibility_matrix
+from app.services.ledger_db import LedgerError, LedgerNotConfiguredError, get_ledger_db
 from app.services.trust_engine import calculate_and_persist_vendor_trust
 
 logger = logging.getLogger(__name__)
@@ -697,6 +699,7 @@ def _compute_request_fingerprint(
 def serialize_optimization_run(
     run: OptimizationRun,
     performance_metrics: dict[str, Any] | None = None,
+    blockchain: dict[str, Any] | None = None,
 ) -> OptimizationRunOut:
     bundles_out: list[OptimizationBundleOut] = []
     for b in sorted(run.bundles, key=lambda x: x.rank):
@@ -760,9 +763,178 @@ def serialize_optimization_run(
         convergence_history=list(run.convergence_history or []),
         diagnostic_message=run.diagnostic_message,
         performance_metrics=performance_metrics,
+        blockchain=blockchain,
         bundles=bundles_out,
         created_at=run.created_at,
     )
+
+
+def _build_ga_blockchain_record(
+    event: Event,
+    run_out: OptimizationRunOut,
+    *,
+    req: OptimizationRunRequest,
+    weights: FitnessWeights,
+    pop_size: int,
+    generations: int,
+    crossover_prob: float,
+    mutation_prob: float,
+    min_trust: float,
+    elitism_count: int,
+    perf_metrics: dict[str, Any],
+    ordered_cat_ids: list[uuid.UUID],
+    compat_pairs_count: int,
+) -> dict[str, Any]:
+    """Construct non-sensitive GA optimization audit record for the blockchain ledger."""
+    integrity = blockchain_service.get_ga_algorithm_integrity()
+    top_bundle = run_out.bundles[0] if run_out.bundles else None
+    budget = float(event.total_budget) if event.total_budget else 0.0
+    total_cost = float(top_bundle.total_cost) if top_bundle else 0.0
+    budget_utilization = round(total_cost / budget, 4) if budget > 0 and top_bundle else 0.0
+
+    selected_vendor_ids = (
+        [str(item.vendor_id) for item in top_bundle.items] if top_bundle else []
+    )
+    bundle_fingerprint_src = json.dumps(
+        [
+            {
+                "vendor_id": str(item.vendor_id),
+                "category_id": str(item.category_id),
+                "offering_id": str(item.offering_id),
+                "estimated_price": str(item.estimated_price),
+            }
+            for item in (top_bundle.items if top_bundle else [])
+        ],
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    selected_bundle_hash = hashlib.sha256(bundle_fingerprint_src.encode("utf-8")).hexdigest()
+
+    dataset_fingerprint_src = json.dumps(
+        {
+            "event_date": str(event.event_date),
+            "guest_count": int(event.guest_count),
+            "total_budget": str(event.total_budget),
+            "categories": sorted(str(cid) for cid in ordered_cat_ids),
+            "eligible_vendors_count": int(run_out.eligible_vendors_count),
+            "filtered_out_trust_count": int(run_out.filtered_out_trust_count),
+            "compat_pairs_count": int(compat_pairs_count),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    input_dataset_hash = hashlib.sha256(dataset_fingerprint_src.encode("utf-8")).hexdigest()
+
+    ga_params = {
+        "population_size": pop_size,
+        "generations": generations,
+        "crossover_rate": crossover_prob,
+        "mutation_rate": mutation_prob,
+        "trust_threshold": min_trust,
+        "elitism_count": elitism_count,
+        "selection_method": "tournament_k3",
+        "crossover_method": "single_point",
+        "mutation_method": "per_gene_uniform_random",
+        "termination_criteria": (
+            f"early_stopping(min_gen={req.early_stop_min_gen},patience={req.early_stop_patience},"
+            f"min_delta={req.early_stop_min_delta})"
+            if req.early_stopping
+            else "fixed_generations"
+        ),
+        "random_seed": req.random_seed,
+        "use_optimizations": req.use_optimizations,
+        "early_stopping": req.early_stopping,
+    }
+    config_hash = hashlib.sha256(
+        json.dumps(ga_params, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    constraint_violations = 0
+    if top_bundle and top_bundle.constraint_results:
+        constraint_violations = sum(
+            1
+            for k, v in top_bundle.constraint_results.items()
+            if isinstance(v, bool) and not v
+        )
+
+    return {
+        "record_type": "GA_OPTIMIZATION",
+        "optimization_run_id": str(run_out.id),
+        "event_id": str(event.id),
+        "bundle_id": str(top_bundle.id) if top_bundle else None,
+        "optimization_timestamp": blockchain_service.normalize_timestamp(run_out.created_at),
+        "algorithm_version": integrity["algorithm_version"],
+        "parameters": ga_params,
+        "fitness_function": {
+            "formula": integrity["fitness_formula"],
+            "version": integrity["fitness_function_version"],
+            "formula_hash": integrity["fitness_formula_hash"],
+            "weights": weights.as_dict(),
+        },
+        "output": {
+            "status": run_out.status.value,
+            "best_fitness_score": float(top_bundle.fitness_score) if top_bundle else None,
+            "trust_score": float(top_bundle.trust_score) if top_bundle else None,
+            "compatibility_score": float(top_bundle.compatibility_score) if top_bundle else None,
+            "quality_score": float(top_bundle.quality_score) if top_bundle else None,
+            "total_bundle_cost": total_cost if top_bundle else None,
+            "budget_utilization": budget_utilization if top_bundle else None,
+            "constraint_violations": constraint_violations,
+            "generations_executed": perf_metrics.get("generations_completed", generations),
+            "feasible_bundles_found": int(run_out.feasible_bundles_found),
+            "selected_vendor_ids": selected_vendor_ids,
+            "selected_bundle_hash": selected_bundle_hash,
+            "input_dataset_hash": input_dataset_hash,
+        },
+        "integrity": {
+            "algorithm_source_hash": integrity["algorithm_source_hash"],
+            "algorithm_version": integrity["algorithm_version"],
+            "configuration_hash": config_hash,
+            "fitness_formula_hash": integrity["fitness_formula_hash"],
+        },
+    }
+
+
+def _record_ga_run_on_ledger(record: dict[str, Any]) -> dict[str, Any]:
+    """Persist GA audit record to the second Supabase ledger without failing the GA run."""
+    try:
+        saved = blockchain_service.mine_and_save_block(record)
+        return {
+            "recorded": True,
+            "status": "confirmed",
+            "block_index": saved["block_index"],
+            "hash": saved["hash"],
+            "previous_hash": saved["previous_hash"],
+            "nonce": saved["nonce"],
+            "transaction_type": "GA_OPTIMIZATION",
+            "idempotent_hit": saved.get("idempotent_hit", False),
+            "mining_duration_ms": saved.get("mining_duration_ms"),
+            "mining_attempts": saved.get("mining_attempts"),
+            "insert_duration_ms": saved.get("insert_duration_ms"),
+        }
+    except LedgerNotConfiguredError:
+        return {
+            "recorded": False,
+            "status": "pending",
+            "transaction_type": "GA_OPTIMIZATION",
+            "detail": "Ledger Supabase project is not configured.",
+        }
+    except LedgerError as exc:
+        logger.error("Failed to record GA run %s on blockchain ledger: %s", record.get("optimization_run_id"), exc)
+        return {
+            "recorded": False,
+            "status": "failed",
+            "transaction_type": "GA_OPTIMIZATION",
+            "detail": str(exc),
+        }
+    except Exception as exc:
+        logger.exception("Unexpected error recording GA run %s on blockchain ledger", record.get("optimization_run_id"))
+        return {
+            "recorded": False,
+            "status": "failed",
+            "transaction_type": "GA_OPTIMIZATION",
+            "detail": str(exc),
+        }
 
 
 def execute_and_persist_optimization(
@@ -820,7 +992,37 @@ def execute_and_persist_optimization(
             .first()
         )
         if existing_run is not None:
-            return serialize_optimization_run(existing_run)
+            cached_blockchain: dict[str, Any] | None = None
+            try:
+                ledger_client = get_ledger_db()
+                if ledger_client.is_configured():
+                    existing_block = ledger_client.get_block_by_run_id(str(existing_run.id))
+                    if existing_block is not None:
+                        cached_blockchain = {
+                            "recorded": True,
+                            "status": "confirmed",
+                            "block_index": existing_block["block_index"],
+                            "hash": existing_block["hash"],
+                            "previous_hash": existing_block["previous_hash"],
+                            "nonce": existing_block["nonce"],
+                            "transaction_type": "GA_OPTIMIZATION",
+                            "idempotent_hit": True,
+                        }
+                    else:
+                        cached_blockchain = {
+                            "recorded": False,
+                            "status": "pending",
+                            "transaction_type": "GA_OPTIMIZATION",
+                        }
+            except Exception as exc:
+                logger.warning("Ledger lookup failed for cached GA run %s: %s", existing_run.id, exc)
+                cached_blockchain = {
+                    "recorded": False,
+                    "status": "failed",
+                    "transaction_type": "GA_OPTIMIZATION",
+                    "detail": str(exc),
+                }
+            return serialize_optimization_run(existing_run, blockchain=cached_blockchain)
 
     started = perf_time.perf_counter()
     ordered_cat_ids = [r.category_id for r in event.requirements]
@@ -966,13 +1168,31 @@ def execute_and_persist_optimization(
             )
 
     db.commit()
-    return get_optimization_run(db, run.id, performance_metrics=perf_metrics or None)
+    run_out = get_optimization_run(db, run.id, performance_metrics=perf_metrics or None)
+    ledger_record = _build_ga_blockchain_record(
+        event,
+        run_out,
+        req=req,
+        weights=weights,
+        pop_size=pop_size,
+        generations=generations,
+        crossover_prob=crossover_prob,
+        mutation_prob=mutation_prob,
+        min_trust=min_trust,
+        elitism_count=settings.GA_ELITISM_COUNT,
+        perf_metrics=perf_metrics,
+        ordered_cat_ids=ordered_cat_ids,
+        compat_pairs_count=len(compat_matrix),
+    )
+    blockchain_meta = _record_ga_run_on_ledger(ledger_record)
+    return run_out.model_copy(update={"blockchain": blockchain_meta})
 
 
 def get_optimization_run(
     db: Session,
     run_id: uuid.UUID,
     performance_metrics: dict[str, Any] | None = None,
+    blockchain: dict[str, Any] | None = None,
 ) -> OptimizationRunOut:
     run = (
         db.execute(
@@ -991,7 +1211,9 @@ def get_optimization_run(
         .unique()
         .one()
     )
-    return serialize_optimization_run(run, performance_metrics=performance_metrics)
+    return serialize_optimization_run(
+        run, performance_metrics=performance_metrics, blockchain=blockchain
+    )
 
 
 def list_event_optimization_runs(db: Session, event_id: uuid.UUID) -> list[OptimizationRunOut]:

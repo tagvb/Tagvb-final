@@ -11,6 +11,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import RegisterPage from "./pages/RegisterPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 import AdminBookingsPage from "./pages/admin/AdminBookingsPage";
+import AdminBlockchainPage from "./pages/admin/AdminBlockchainPage";
 import AdminCustomersPage from "./pages/admin/AdminCustomersPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminLayout from "./pages/admin/AdminLayout";
@@ -97,6 +98,7 @@ export default function App() {
                 <Route path="customers" element={<AdminCustomersPage />} />
                 <Route path="trust-scores" element={<AdminTrustScoresPage />} />
                 <Route path="reviews" element={<AdminReviewsPage />} />
+                <Route path="blockchain" element={<AdminBlockchainPage />} />
                 <Route path="profile" element={<AdminProfilePage />} />
               </Route>
             </Route>

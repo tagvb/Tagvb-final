@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { extractApiError } from "../api/client";
-import { BrandLogoIcon, CheckCircleIcon } from "../components/common/Icons";
+import { BrandLogoIcon, CheckCircleIcon, EyeIcon, EyeOffIcon } from "../components/common/Icons";
 import { useAuth } from "../context/AuthContext";
+import { INDIAN_CITIES, INDIAN_CITY_TO_STATE } from "../data/indianCities";
 
 const INITIAL_FORM = {
   full_name: "",
@@ -38,11 +39,22 @@ export default function RegisterPage() {
 
   const [role, setRole] = useState("customer");
   const [form, setForm] = useState(INITIAL_FORM);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    if (name === "city") {
+      const matchedState = INDIAN_CITY_TO_STATE[value.trim().toLowerCase()];
+      setForm((prev) => ({
+        ...prev,
+        city: value,
+        ...(matchedState ? { state: matchedState } : {}),
+      }));
+      return;
+    }
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -281,9 +293,12 @@ export default function RegisterPage() {
                   <input
                     id="reg-city-vendor"
                     name="city"
+                    list="reg-city-options"
                     className="form-input"
+                    placeholder="Type to choose city..."
                     value={form.city}
                     onChange={handleChange}
+                    autoComplete="address-level2"
                   />
                 </div>
 
@@ -313,9 +328,12 @@ export default function RegisterPage() {
                   <input
                     id="reg-city"
                     name="city"
+                    list="reg-city-options"
                     className="form-input"
+                    placeholder="Type to choose city..."
                     value={form.city}
                     onChange={handleChange}
+                    autoComplete="address-level2"
                   />
                 </div>
 
@@ -327,6 +345,7 @@ export default function RegisterPage() {
                     id="reg-state"
                     name="state"
                     className="form-input"
+                    placeholder="Auto-filled from city"
                     value={form.state}
                     onChange={handleChange}
                   />
@@ -334,37 +353,95 @@ export default function RegisterPage() {
               </>
             )}
 
+            <datalist id="reg-city-options">
+              {INDIAN_CITIES.map((item) => (
+                <option key={`${item.city}-${item.state}`} value={item.city}>
+                  {item.city}, {item.state}
+                </option>
+              ))}
+            </datalist>
+
             <div className="form-group">
               <label className="form-label" htmlFor="reg-password">
                 Password *
               </label>
-              <input
-                id="reg-password"
-                name="password"
-                type="password"
-                className="form-input"
-                placeholder="Min 8 chars, letters + numbers"
-                value={form.password}
-                onChange={handleChange}
-                required
-                minLength={8}
-              />
+              <div style={{ position: "relative" }}>
+                <input
+                  id="reg-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  className="form-input"
+                  style={{ paddingRight: "2.75rem" }}
+                  placeholder="Min 8 chars, letters + numbers"
+                  value={form.password}
+                  onChange={handleChange}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  style={{
+                    position: "absolute",
+                    right: "0.55rem",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "transparent",
+                    border: "none",
+                    cursor: "pointer",
+                    padding: "0.25rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                </button>
+              </div>
             </div>
 
             <div className="form-group">
               <label className="form-label" htmlFor="reg-confirm-password">
                 Confirm Password *
               </label>
-              <input
-                id="reg-confirm-password"
-                name="confirm_password"
-                type="password"
-                className="form-input"
-                value={form.confirm_password}
-                onChange={handleChange}
-                required
-                minLength={8}
-              />
+              <div style={{ position: "relative" }}>
+                <input
+                  id="reg-confirm-password"
+                  name="confirm_password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  className="form-input"
+                  style={{ paddingRight: "2.75rem" }}
+                  value={form.confirm_password}
+                  onChange={handleChange}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  title={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  style={{
+                    position: "absolute",
+                    right: "0.55rem",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "transparent",
+                    border: "none",
+                    cursor: "pointer",
+                    padding: "0.25rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {showConfirmPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                </button>
+              </div>
             </div>
           </div>
 

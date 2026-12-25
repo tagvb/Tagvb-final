@@ -10,18 +10,15 @@ export default function HomePage() {
   const { isAuthenticated, user, getRoleDashboardPath } = useAuth();
 
   return (
-    <div style={{ display: "grid", gap: "2rem" }}>
+    <div style={{ display: "grid", gap: "1.5rem" }}>
       <section className="landing-hero">
         <div>
           <span className="landing-eyebrow">
-            <SparklesIcon size={14} /> Trust-Aware Genetic Vendor Bundling
+            <SparklesIcon size={14} /> TAG-VB Event Platform
           </span>
-          <h1>Plan Multi-Vendor Events Without Scheduling Conflicts or Guesswork</h1>
+          <h1>Plan Multi-Vendor Events with Confidence</h1>
           <p>
-            TAG-VB replaces fragmented vendor searches with a unified event planning workspace.
-            Define your budget, guest count, and service categories—our trust engine, pairwise
-            compatibility matrix, and smart bundle optimizer assemble verified vendor bundles ready
-            to book.
+            Set your budget, guest count, and categories—get verified vendor bundles ready to book.
           </p>
           <div className="inline-actions">
             {isAuthenticated && user ? (
@@ -34,7 +31,7 @@ export default function HomePage() {
                   Create Free Account
                 </Link>
                 <Link to="/login" className="btn btn-secondary">
-                  Sign In to Workspace
+                  Sign In
                 </Link>
               </>
             )}
@@ -42,42 +39,33 @@ export default function HomePage() {
         </div>
 
         <div className="landing-metrics-panel">
-          <div className="stat-card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
+          <div className="stat-card" style={{ display: "flex", gap: "0.85rem", alignItems: "center" }}>
             <div className="empty-state-icon" style={{ marginBottom: 0, flexShrink: 0 }}>
               <ShieldCheckIcon size={20} />
             </div>
             <div>
-              <strong style={{ display: "block" }}>6-Factor Trust Scoring</strong>
-              <span className="muted-text">
-                Evaluates verification proof, quality, reliability, and review reputation with a
-                strict 0.60 eligibility gate.
-              </span>
+              <strong style={{ display: "block" }}>Verified Trust</strong>
+              <span className="muted-text">6-factor scoring with a 0.60 minimum gate.</span>
             </div>
           </div>
 
-          <div className="stat-card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
+          <div className="stat-card" style={{ display: "flex", gap: "0.85rem", alignItems: "center" }}>
             <div className="empty-state-icon" style={{ marginBottom: 0, flexShrink: 0 }}>
               <SparklesIcon size={20} />
             </div>
             <div>
-              <strong style={{ display: "block" }}>Smart Bundle Optimizer</strong>
-              <span className="muted-text">
-                Jointly optimizes trust, service quality, pairwise compatibility, budget, and
-                operational risk across categories.
-              </span>
+              <strong style={{ display: "block" }}>Smart Bundles</strong>
+              <span className="muted-text">Balanced for trust, compatibility, and budget.</span>
             </div>
           </div>
 
-          <div className="stat-card" style={{ display: "flex", gap: "0.85rem", alignItems: "flex-start" }}>
+          <div className="stat-card" style={{ display: "flex", gap: "0.85rem", alignItems: "center" }}>
             <div className="empty-state-icon" style={{ marginBottom: 0, flexShrink: 0 }}>
               <CalendarIcon size={20} />
             </div>
             <div>
-              <strong style={{ display: "block" }}>Conflict-Free Bookings</strong>
-              <span className="muted-text">
-                Validates real-time vendor availability, supports partial bundle acceptance, and
-                tracks every reservation.
-              </span>
+              <strong style={{ display: "block" }}>Conflict-Free Booking</strong>
+              <span className="muted-text">Real-time availability across every vendor.</span>
             </div>
           </div>
         </div>
@@ -85,35 +73,26 @@ export default function HomePage() {
 
       <section className="grid-3">
         <article className="card card-interactive">
-          <span className="badge badge-role">For Customers</span>
-          <h3 style={{ marginTop: "0.65rem", marginBottom: "0.4rem" }}>
-            Plan, Optimize &amp; Book
-          </h3>
+          <span className="badge badge-role">Customers</span>
+          <h3 style={{ marginTop: "0.55rem", marginBottom: "0.25rem" }}>Plan &amp; Book</h3>
           <p className="muted-text" style={{ margin: 0 }}>
-            Explore admin-verified vendors, create events with budget &amp; guest constraints,
-            compare optimized bundles side by side, and review completed services.
+            Explore verified vendors and book optimized event bundles.
           </p>
         </article>
 
         <article className="card card-interactive">
-          <span className="badge badge-role">For Vendors</span>
-          <h3 style={{ marginTop: "0.65rem", marginBottom: "0.4rem" }}>
-            Showcase, Verify &amp; Deliver
-          </h3>
+          <span className="badge badge-role">Vendors</span>
+          <h3 style={{ marginTop: "0.55rem", marginBottom: "0.25rem" }}>Showcase &amp; Deliver</h3>
           <p className="muted-text" style={{ margin: 0 }}>
-            Publish services, packages, portfolio galleries, and availability calendars. Submit
-            verification documents, monitor your trust score, and manage incoming bookings.
+            List services, manage availability, and accept bookings.
           </p>
         </article>
 
         <article className="card card-interactive">
-          <span className="badge badge-role">For Administrators</span>
-          <h3 style={{ marginTop: "0.65rem", marginBottom: "0.4rem" }}>
-            Govern Trust &amp; Quality
-          </h3>
+          <span className="badge badge-role">Admins</span>
+          <h3 style={{ marginTop: "0.55rem", marginBottom: "0.25rem" }}>Verify &amp; Govern</h3>
           <p className="muted-text" style={{ margin: 0 }}>
-            Review vendor verification applications, moderate customer reviews with audit trails,
-            monitor trust scores, and oversee platform bookings.
+            Approve vendors, moderate reviews, and monitor trust.
           </p>
         </article>
       </section>

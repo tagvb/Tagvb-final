@@ -226,7 +226,6 @@ export default function Navbar() {
                               textAlign: "left",
                               border: "none",
                               borderBottom: "1px solid var(--border-color)",
-                              background: !n.is_read ? "#f8faff" : "#ffffff",
                               cursor: "pointer",
                             }}
                             onClick={() => handleMarkRead(n)}

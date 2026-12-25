@@ -47,6 +47,20 @@ class VendorBookingDecisionRequest(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
 
 
+class BundlePeerItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    vendor_id: uuid.UUID
+    vendor_name: str
+    category_name: str
+    offering_type: str
+    offering_title: str
+    agreed_price: Decimal
+    item_status: BookingItemStatus
+    is_current_vendor: bool = False
+
+
 class BookingItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -73,6 +87,10 @@ class BookingItemOut(BaseModel):
     customer_name: str | None = None
     event_location: str | None = None
     guest_count: int | None = None
+    booking_type: BookingType | None = None
+    event_name: str | None = None
+    bundle_total_amount: Decimal | None = None
+    bundle_items: list[BundlePeerItemOut] = Field(default_factory=list)
 
 
 class BookingOut(BaseModel):

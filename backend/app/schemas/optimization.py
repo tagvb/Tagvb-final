@@ -75,5 +75,6 @@ class OptimizationRunOut(BaseModel):
     convergence_history: list[dict[str, Any]] = Field(default_factory=list)
     diagnostic_message: str | None = None
     performance_metrics: dict[str, Any] | None = None
+    blockchain: dict[str, Any] | None = None
     bundles: list[OptimizationBundleOut] = Field(default_factory=list)
     created_at: datetime

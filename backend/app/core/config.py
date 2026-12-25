@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     MAX_DOC_UPLOAD_MB: int = 10
     SIGNED_URL_EXPIRES_SECONDS: int = 900
 
+    # Second Supabase Project — Dedicated Blockchain Audit Ledger
+    LEDGER_SUPABASE_URL: str | None = None
+    LEDGER_SUPABASE_SERVICE_ROLE_KEY: str | None = None
+    LEDGER_POW_DIFFICULTY: str = "00"
+    LEDGER_MAX_NONCE: int = 5_000_000
+    LEDGER_MAX_CONCURRENCY_RETRIES: int = 5
+    LEDGER_REQUEST_TIMEOUT_SECONDS: float = 10.0
+
     # Part 8 — Trust Score Engine Configuration (weights must sum to 1.0)
     MIN_TRUST_THRESHOLD: float = 0.60
     TRUST_W_VERIFICATION: float = 0.25

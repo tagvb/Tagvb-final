@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     admin,
     auth,
+    blockchain,
     bookings,
     categories,
     customers,
@@ -28,3 +29,4 @@ api_router.include_router(vendors.router, prefix="/vendors", tags=["Vendors"])
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin"])
 api_router.include_router(intelligence.router, prefix="/intelligence", tags=["Trust & Compatibility"])
 api_router.include_router(storage.router, prefix="/storage", tags=["Storage"])
+api_router.include_router(blockchain.router, tags=["Blockchain Audit Ledger"])

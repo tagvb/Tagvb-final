@@ -161,37 +161,13 @@ export default function CustomerEventDetailPage() {
         <Link to="/customer/events" className="btn btn-secondary">
           &larr; Back to My Events
         </Link>
-        <div className="inline-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setEditing((prev) => !prev)}
-          >
-            {editing ? "Cancel Edit" : "Edit Requirements"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={optimizing}
-            onClick={() => handleOptimize(false)}
-          >
-            <SparklesIcon size={16} />
-            {optimizing && optimizingMode === "baseline"
-              ? "Running Baseline GA..."
-              : "Generate Recommendations (Baseline GA)"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={optimizing}
-            onClick={() => handleOptimize(true)}
-          >
-            <SparklesIcon size={16} />
-            {optimizing && optimizingMode === "fast"
-              ? "Running Fast GA..."
-              : "Fast Optimized GA"}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setEditing((prev) => !prev)}
+        >
+          {editing ? "Cancel Edit" : "Edit Requirements"}
+        </button>
       </div>
 
       {/* Event Summary / Edit */}
@@ -341,12 +317,38 @@ export default function CustomerEventDetailPage() {
               </div>
             </div>
 
-            <div className="chip-list">
-              {event.requirements.map((req) => (
-                <span key={req.id} className="badge badge-role">
-                  {req.category_name}
-                </span>
-              ))}
+            <div className="event-categories-actions-row">
+              <div className="chip-list">
+                {event.requirements.map((req) => (
+                  <span key={req.id} className="badge badge-role">
+                    {req.category_name}
+                  </span>
+                ))}
+              </div>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={optimizing}
+                  onClick={() => handleOptimize(false)}
+                >
+                  <SparklesIcon size={16} />
+                  {optimizing && optimizingMode === "baseline"
+                    ? "Running Baseline GA..."
+                    : "Generate Recommendations (Baseline GA)"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={optimizing}
+                  onClick={() => handleOptimize(true)}
+                >
+                  <SparklesIcon size={16} />
+                  {optimizing && optimizingMode === "fast"
+                    ? "Running Fast GA..."
+                    : "Fast Optimized GA"}
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -450,6 +452,50 @@ export default function CustomerEventDetailPage() {
                 </div>
               </div>
             </div>
+
+            {activeRun.blockchain && (
+              <div
+                className="stat-card"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "0.5rem",
+                  padding: "0.65rem 0.9rem",
+                }}
+              >
+                <div className="inline-actions" style={{ gap: "0.5rem" }}>
+                  <span
+                    className={`badge ${
+                      activeRun.blockchain.recorded
+                        ? "badge-success"
+                        : activeRun.blockchain.status === "pending"
+                        ? "badge-warning"
+                        : "badge-danger"
+                    }`}
+                  >
+                    Audit Ledger:{" "}
+                    {activeRun.blockchain.recorded
+                      ? `Recorded (Block #${activeRun.blockchain.block_index})`
+                      : activeRun.blockchain.status === "pending"
+                      ? "Pending"
+                      : "Failed"}
+                  </span>
+                  {activeRun.blockchain.hash && (
+                    <span style={{ fontFamily: "monospace", fontSize: "0.78rem" }} className="muted-text">
+                      Hash: {String(activeRun.blockchain.hash).slice(0, 16)}...
+                    </span>
+                  )}
+                </div>
+                {activeRun.blockchain.mining_duration_ms !== undefined &&
+                  activeRun.blockchain.mining_duration_ms !== null && (
+                    <span className="muted-text" style={{ fontSize: "0.78rem" }}>
+                      PoW: {activeRun.blockchain.mining_duration_ms} ms ({activeRun.blockchain.mining_attempts} attempts)
+                    </span>
+                  )}
+              </div>
+            )}
 
             {activeRun.status !== "completed" || activeRun.bundles.length === 0 ? (
               <div className="alert alert-error" style={{ marginBottom: 0 }}>

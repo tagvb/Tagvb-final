@@ -1,3 +1,4 @@
+import BookingHelpChatbot from "../common/BookingHelpChatbot";
 import Navbar from "./Navbar";
 
 export default function AppLayout({ children }) {
@@ -8,6 +9,7 @@ export default function AppLayout({ children }) {
       <footer className="footer">
         TAG-VB — Trust-Aware Genetic Vendor Bundling Platform
       </footer>
+      <BookingHelpChatbot />
     </div>
   );
 }
