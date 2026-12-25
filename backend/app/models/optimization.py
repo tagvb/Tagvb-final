@@ -74,6 +74,10 @@ class OptimizationRun(Base):
     )
     diagnostic_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    blockchain_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    blockchain_block_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    blockchain_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
     )

@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.models.optimization import OptimizationRun
 from app.services import blockchain_service
 from app.services.ledger_db import (
     LedgerConflictError,
@@ -275,6 +276,15 @@ def test_ga_endpoint_records_blockchain_and_survives_ledger_failure(
     assert body["blockchain"]["block_index"] == 1
     assert body["blockchain"]["transaction_type"] == "GA_OPTIMIZATION"
 
+    # Verify hash and block metadata are also persisted in the primary DB
+    import uuid as _uuid
+
+    primary_run = db_session.get(OptimizationRun, _uuid.UUID(body["id"]))
+    assert primary_run is not None
+    assert primary_run.blockchain_hash == body["blockchain"]["hash"]
+    assert primary_run.blockchain_block_index == 1
+    assert primary_run.blockchain_status == "confirmed"
+
     # Verify stored block contains actual GA metadata
     blk = mock_db.blocks[1]["data"]
     assert blk["record_type"] == "GA_OPTIMIZATION"
@@ -313,6 +323,11 @@ def test_ga_endpoint_records_blockchain_and_survives_ledger_failure(
     assert len(outage_body["bundles"]) >= 1
     assert outage_body["blockchain"]["recorded"] is False
     assert outage_body["blockchain"]["status"] == "failed"
+
+    outage_run = db_session.get(OptimizationRun, _uuid.UUID(outage_body["id"]))
+    assert outage_run is not None
+    assert outage_run.blockchain_hash is None
+    assert outage_run.blockchain_status == "failed"
 
 
 @pytest.mark.skipif(

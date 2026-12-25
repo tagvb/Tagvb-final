@@ -745,6 +745,16 @@ def serialize_optimization_run(
             )
         )
 
+    effective_blockchain = blockchain
+    if effective_blockchain is None and run.blockchain_status is not None:
+        effective_blockchain = {
+            "recorded": run.blockchain_status == "confirmed",
+            "status": run.blockchain_status,
+            "block_index": run.blockchain_block_index,
+            "hash": run.blockchain_hash,
+            "transaction_type": "GA_OPTIMIZATION",
+        }
+
     return OptimizationRunOut(
         id=run.id,
         event_id=run.event_id,
@@ -763,7 +773,7 @@ def serialize_optimization_run(
         convergence_history=list(run.convergence_history or []),
         diagnostic_message=run.diagnostic_message,
         performance_metrics=performance_metrics,
-        blockchain=blockchain,
+        blockchain=effective_blockchain,
         bundles=bundles_out,
         created_at=run.created_at,
     )
@@ -1185,6 +1195,10 @@ def execute_and_persist_optimization(
         compat_pairs_count=len(compat_matrix),
     )
     blockchain_meta = _record_ga_run_on_ledger(ledger_record)
+    run.blockchain_hash = blockchain_meta.get("hash")
+    run.blockchain_block_index = blockchain_meta.get("block_index")
+    run.blockchain_status = blockchain_meta.get("status")
+    db.commit()
     return run_out.model_copy(update={"blockchain": blockchain_meta})
 
 
