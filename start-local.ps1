@@ -97,6 +97,8 @@ while ((Get-Date) -lt $deadline -and (-not $backendReady -or -not $frontendReady
 
 $dbLine = (Select-String -Path $BackendEnv -Pattern "^DATABASE_URL=" | Select-Object -First 1).Line
 $dbHost = if ($dbLine -and $dbLine.Contains("@")) { $dbLine.Split("@")[-1] } else { "configured in backend\.env" }
+$ledgerLine = (Select-String -Path $BackendEnv -Pattern "^LEDGER_SUPABASE_URL=" | Select-Object -First 1).Line
+$ledgerHost = if ($ledgerLine -and $ledgerLine.Contains("=")) { $ledgerLine.Split("=", 2)[1].Trim() } else { "not configured (ledger recording pending)" }
 
 Write-Host ""
 Write-Host "=== TAG-VB Local Stack ===" -ForegroundColor Green
@@ -104,5 +106,6 @@ Write-Host "Frontend : http://127.0.0.1:5173/   (ready=$frontendReady, PID=$($fr
 Write-Host "Backend  : http://127.0.0.1:8000    (ready=$backendReady, PID=$($backendProc.Id))"
 Write-Host "API Docs : http://127.0.0.1:8000/docs"
 Write-Host "Database : $dbHost"
+Write-Host "Ledger   : $ledgerHost"
 Write-Host "Logs     : $LogDir"
 Write-Host "Stop     : .\stop-local.ps1 (or double-click stop-local.bat)"
